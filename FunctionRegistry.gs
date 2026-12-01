@@ -183,6 +183,11 @@ var PORTAL_FUNCTION_REGISTRY_3B1B1_ = {
     ],
 
     governanceToolsExcludedFromBaseline: [
+      "previewPemulihanNovember2026",
+      "validasiPemulihanNovember2026",
+      "auditOverlapOktoberNovember2026",
+      "diagnostikCutoffNovember2026",
+      "ujiNovemberRecoveryV10",
       "statusGuardKontrakPraDeploy3B1B3",
       "validasiGuardKontrakPraDeploy3B1B3",
       "laporanGuardKontrakPraDeploy3B1B3",
