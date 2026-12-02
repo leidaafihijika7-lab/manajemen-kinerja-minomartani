@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'NovemberRecoveryReconciliationV10.gs'
+      - 'NovemberRecoveryExecutionRollbackV10.gs'
+      - 'tests/NovemberRecoveryExecutionRollbackV10.test.js'
       - 'tests/NovemberRecoveryReconciliationV10.test.js'
       - 'FunctionRegistry.gs'
       - 'GuardKontrakPraDeploy3B1B3.gs'
@@ -21,4 +23,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/NovemberRecoveryReconciliationV10.test.js
+      - run: node --test tests/NovemberRecoveryReconciliationV10.test.js tests/NovemberRecoveryExecutionRollbackV10.test.js
