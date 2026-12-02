@@ -1,8 +1,11 @@
-// NRR Batch B v1.0 RC1: isolated sandbox execution and compensating rollback.
+// NRR Batch B v1.0 RC2: isolated sandbox execution and compensating rollback.
 // NOT a production recovery or payment endpoint. Never deploy this tooling.
-var NRR_B_VERSION_='NRR-B-v1.0-RC1';
+var NRR_B_VERSION_='NRR-B-v1.0-RC2';
 var NRR_B_AUTH_='NOVEMBER_RECOVERY_V10_SANDBOX_AUTH';
 var NRR_B_CONFIRM_='NOVEMBER_RECOVERY_V10_SANDBOX_CONFIRM';
+var NRR_B_FAULT_='NOVEMBER_RECOVERY_V10_SANDBOX_FAULT';
+var NRR_B_QUARANTINE_='NRR Sandbox - Bukan Pembayaran';
+var NRR_B_FAULT_STAGES_=['NONE','AFTER_STAGE','AFTER_OLD_INACTIVE','AFTER_META','AFTER_ACTIVATION'];
 var NRR_B_META_='TUNJANGAN_CUTOFF_META_2026-11';
 var NRR_B_JOURNAL_='NRR_Journal_202611_SANDBOX';
 var NRR_B_HEADERS_=['seq','transaksi','event','waktu_utc','aktor','payload_json','id_user','nominal_awal_sistem','nominal_koreksi_sistem','selisih_sistem','realisasi_eksternal','status_rekonsiliasi','hash_sebelumnya','hash_event'];
@@ -21,29 +24,42 @@ function nrbEnv_(actor){
   var p=PropertiesService.getScriptProperties(),auth;
   try{auth=JSON.parse(p.getProperty(NRR_B_AUTH_)||'null');}catch(e){nrbNeed_(false,'NRB_AUTH_INVALID');}
   nrbNeed_(auth&&auth.mode==='SANDBOX_ONLY'&&auth.acknowledge==='NO_DEPLOY_NO_PAYMENT_EXCLUSIVE_SANDBOX','NRB_SANDBOX_AUTH_REQUIRED');
-  ['spreadsheetId','scriptId','backupSpreadsheetId','productionSpreadsheetId'].forEach(function(k){nrbNeed_(typeof auth[k]==='string'&&/^[A-Za-z0-9_-]{10,}$/.test(auth[k]),'NRB_AUTH_ID_INVALID');});
-  nrbNeed_(auth.spreadsheetId!==auth.productionSpreadsheetId&&auth.backupSpreadsheetId!==auth.productionSpreadsheetId&&auth.backupSpreadsheetId!==auth.spreadsheetId,'NRB_TARGET_COLLISION');
+  ['spreadsheetId','scriptId','backupSpreadsheetId','productionSpreadsheetId','productionScriptId'].forEach(function(k){nrbNeed_(typeof auth[k]==='string'&&/^[A-Za-z0-9_-]{10,}$/.test(auth[k]),'NRB_AUTH_ID_INVALID');});
+  nrbNeed_(auth.spreadsheetId!==auth.productionSpreadsheetId&&auth.backupSpreadsheetId!==auth.productionSpreadsheetId&&auth.backupSpreadsheetId!==auth.spreadsheetId&&auth.scriptId!==auth.productionScriptId,'NRB_TARGET_COLLISION');
   var ss=SpreadsheetApp.getActiveSpreadsheet();
   nrbNeed_(ss&&ss.getId()===auth.spreadsheetId&&p.getProperty('SPREADSHEET_ID')===auth.spreadsheetId&&ScriptApp.getScriptId()===auth.scriptId&&getSS_().getId()===auth.spreadsheetId,'NRB_WRONG_BOUND_TARGET');
   nrbNeed_(/^SANDBOX\b/.test(ss.getName())&&!/\bBACKUP\b/i.test(ss.getName()),'NRB_TARGET_NAME_INVALID');
   nrbNeed_(ScriptApp.getProjectTriggers().length===0,'NRB_TRIGGERS_PRESENT');
   nrbNeed_(Utilities.formatDate(new Date(),ss.getSpreadsheetTimeZone(),'Z')==='+0700'&&Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'Z')==='+0700','NRB_TIMEZONE');
-  return {actor:'maintainer:'+actor.email,ss:ss,p:p,auth:auth};
+  var fault=p.getProperty(NRR_B_FAULT_)||'NONE';
+  nrbNeed_(NRR_B_FAULT_STAGES_.indexOf(fault)>=0,'NRB_FAULT_STAGE_INVALID');
+  return {actor:'maintainer:'+actor.email,ss:ss,p:p,auth:auth,fault:fault,started:Date.now()};
 }
 function nrbSheet_(env){var s=env.ss.getSheetByName('Rekap_Tunjangan_Bulanan');nrbNeed_(!!s&&s.getLastColumn()===34,'NRB_REKAP_SCHEMA');return s;}
 function nrbNoFormulas_(sh,row,count){
   nrbNeed_(sh.getRange(row,1,count,34).getFormulas().every(function(r){return r.every(function(f){return f==='';});}),'NRB_FORMULA_PRESENT');
 }
 function nrbOtherProps_(env){
-  var a=env.auth;return [a.spreadsheetId,a.scriptId,a.backupSpreadsheetId,a.productionSpreadsheetId,a.acknowledge];
+  var a=env.auth;return [a.spreadsheetId,a.scriptId,a.backupSpreadsheetId,a.productionSpreadsheetId,a.productionScriptId,a.acknowledge,env.actor,env.fault];
+}
+function nrbDataHash_(s){return nrV10Hash_([s.rows,s.employees,s.reports,s.master]);}
+function nrbSnapshotHash_(s){return nrV10Hash_([Object.keys(s.config).sort().map(function(k){return [k,s.config[k]];}),nrbDataHash_(s)]);}
+function nrbBudget_(env){nrbNeed_(Date.now()-env.started<180000,'NRB_TIME_BUDGET_STOP');}
+function nrbFault_(env,stage){nrbBudget_(env);nrbNeed_(env.fault!==stage,'NRB_INJECTED_'+stage);}
+function nrbGuard_(){
+  var g=evaluasiGuardPraDeploy3B1B3_([]);
+  nrbNeed_(g.valid===true&&g.keputusan==='ALLOW'&&g.checksumCocok===true&&g.totalBindingAktif===g.baselineTotal&&g.baselineTotal===206,'NRB_PREDEPLOY_GUARD_BLOCK');
+}
+function nrbRound_(n){var v=Math.round(Number(n)*1000000)/1000000;return v===0?0:v;
 }
 function nrbPreflight_(env){
   nrbNeed_(!env.ss.getSheetByName(NRR_B_JOURNAL_),'NRB_JOURNAL_ALREADY_EXISTS');
-  var sh=nrbSheet_(env),s=nrV10Snapshot_(env.ss),fingerprint=nrV10SnapshotHash_(s);
+  nrbGuard_();
+  var sh=nrbSheet_(env),s=nrV10Snapshot_(env.ss),fingerprint=nrbSnapshotHash_(s);
   var v=nrV10Preview_();
   nrbNeed_(v.valid===true&&v.dataDiubah===false&&v.siapEksekusi===false,'NRB_BATCH_A_NOT_VALID');
   nrbNeed_(v.cutoff.metaSesuai===false&&v.cutoff.validasiResmi&&v.cutoff.inputSesuai&&v.cutoff.inputOktoberSesuai,'NRB_EXPECTED_HISTORICAL_STATE_REQUIRED');
-  nrbNeed_(fingerprint===nrV10SnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_SNAPSHOT_DRIFT');
+  nrbNeed_(fingerprint===nrbSnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_SNAPSHOT_DRIFT');
   var C=SHEET_COLUMNS.REKAP_TUNJANGAN_BULANAN,old=[];
   s.rows.slice(1).forEach(function(r,i){
     if(String(r[C.BATCH_ID])===v.batch.november.id){
@@ -54,13 +70,17 @@ function nrbPreflight_(env){
   nrbNeed_(old.length===v.corrected.length&&old.length>0&&old.every(function(x,i){return x.index===old[0].index+i;}),'NRB_BATCH_NOT_CONTIGUOUS');
   nrbNoFormulas_(sh,old[0].index+1,old.length);
   nrbNeed_(sh.getMaxRows()>=s.rows.length+old.length,'NRB_ADD_EMPTY_ROWS_IN_SANDBOX');
-  // A separate native Sheets copy must already exist. Compare core snapshot
-  // (not a full Drive backup attestation, and not a backup of script properties).
+  // Independent data-only fingerprint: nrV10Snapshot_(backup).config is from
+  // the running project, NOT the backup. Never attest backup properties.
   var backup=SpreadsheetApp.openById(env.auth.backupSpreadsheetId);
   nrbNeed_(backup.getId()===env.auth.backupSpreadsheetId&&/^SANDBOX\b/.test(backup.getName())&&/\bBACKUP\b/i.test(backup.getName()),'NRB_BACKUP_NAME_INVALID');
-  nrbNeed_(nrV10SnapshotHash_(nrV10Snapshot_(backup))===fingerprint,'NRB_BACKUP_CORE_MISMATCH');
-  nrbNeed_(fingerprint===nrV10SnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_SNAPSHOT_DRIFT');
+  nrbNeed_(backup.getSpreadsheetTimeZone()===env.ss.getSpreadsheetTimeZone(),'NRB_BACKUP_TIMEZONE');
+  nrbNeed_(nrbDataHash_(nrV10Snapshot_(backup))===nrbDataHash_(s),'NRB_BACKUP_CORE_MISMATCH');
+  nrbNoFormulas_(sh,s.rows.length+1,old.length);
+  nrbNeed_(sh.getRange(s.rows.length+1,1,old.length,34).getValues().every(function(r){return r.every(function(v){return v==='';});}),'NRB_STAGE_NOT_EMPTY');
+  nrbNeed_(fingerprint===nrbSnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_SNAPSHOT_DRIFT');
   var digest=nrV10Hash_([NRR_B_VERSION_,nrbOtherProps_(env),fingerprint,v.batch.november.id]);
+  nrbBudget_(env);
   return {snap:s,old:old,preview:v,hash:fingerprint,confirm:'NRR_SANDBOX_EXECUTE:'+digest};
 }
 function nrbPlan_(env,pre,id,now){
@@ -72,26 +92,44 @@ function nrbPlan_(env,pre,id,now){
     var r=o.row.slice(),key=normalizeId_(r[C.ID_USER]),x=items[key];
     nrbNeed_(x&&x.jabatan===String(r[C.JABATAN]),'NRB_CANDIDATE_IDENTITY');
     delete items[key];
-    NRR_B_FIELDS_.forEach(function(f,i){r[5+i]=nrV10Num_(x[f]);});
-    r[C.STATUS_REKAP]=TUNJANGAN_STATUS.DRAFT;
+    NRR_B_FIELDS_.forEach(function(f,i){r[5+i]=nrbRound_(nrV10Num_(x[f]));});
+    r[C.PERIODE]=NR_V10_PERIOD_;
+    r[C.ID_USER]=String(r[C.ID_USER]);
+    r[C.STATUS_REKAP]=NRR_B_QUARANTINE_;
     for(var j=16;j<=27;j++)r[j]='';
     r[C.CATATAN_CARIK]='NRR SANDBOX ONLY - BUKAN DOKUMEN PENCAIRAN';
-    r[C.DIBUAT_OLEH]='NRR SANDBOX';r[C.DIBUAT_PADA]=now;
+    r[C.DIBUAT_OLEH]='NRR SANDBOX';r[C.DIBUAT_PADA]=formatTanggalJamISO_(now);
     r[C.BATCH_ID]=id;r[C.IS_ACTIVE]=false;
     r[C.LABEL_PEMBAYARAN]=w.labelPembayaran;
-    r[C.TANGGAL_MULAI_PERIODE]=new Date(w.start.getTime());
-    r[C.TANGGAL_AKHIR_PERIODE]=new Date(w.tanggalAkhirPeriode+'T00:00:00+07:00');
-    r[C.TANGGAL_CUTOFF]=new Date(d.novMs);
+    // Production builder stores canonical date strings. Explicit text formatting
+    // of the staged cells prevents Sheets converting IDs or dates on readback.
+    r[C.TANGGAL_MULAI_PERIODE]=w.tanggalMulaiPeriode;
+    r[C.TANGGAL_AKHIR_PERIODE]=w.tanggalAkhirPeriode;
+    r[C.TANGGAL_CUTOFF]=w.tanggalCutoff;
     nrbSafeRow_(r);after.push(nrbPack_(r));
-    reg.push({id:key,awal:o.row[C.RP_TOTAL],koreksi:x.rpTotal,selisih:Number(o.row[C.RP_TOTAL])-x.rpTotal});
+    reg.push({id:key,awal:nrbRound_(nrV10Num_(o.row[C.RP_TOTAL])),koreksi:nrbRound_(x.rpTotal),selisih:nrbRound_(nrV10Num_(o.row[C.RP_TOTAL])-x.rpTotal)});
   });
   nrbNeed_(!Object.keys(items).length,'NRB_CANDIDATE_IDENTITY');
   var meta=JSON.stringify({periode:NR_V10_PERIOD_,tanggalMulaiPeriode:w.tanggalMulaiPeriode,tanggalAkhirPeriode:w.tanggalAkhirPeriode,tanggalCutoff:w.tanggalCutoff,jamCutoff:w.jamCutoff,labelPembayaran:w.labelPembayaran});
   nrbNeed_(typeof pre.snap.config[NRR_B_META_]==='string'&&pre.snap.config[NRR_B_META_]!==meta,'NRB_META_INVALID');
-  return {version:NRR_B_VERSION_,scope:'SANDBOX_ONLY',target:env.auth.spreadsheetId,script:env.auth.scriptId,backup:env.auth.backupSpreadsheetId,tx:id,
+  return {version:NRR_B_VERSION_,scope:'SANDBOX_ONLY',target:env.auth.spreadsheetId,script:env.auth.scriptId,backup:env.auth.backupSpreadsheetId,fault:env.fault,tx:id,
     baseHash:pre.hash,baseLength:pre.snap.rows.length,oldStart:pre.old[0].index+1,old:pre.old.map(function(x){return nrbPack_(x.row);}),
     candidate:after,oldMeta:pre.snap.config[NRR_B_META_],newMeta:meta,oldBatch:pre.preview.batch.november.id,register:reg,
     correctedRowsHash:nrV10RowHash_(pre.preview.corrected),asOf:nrV10Time_(pre.old[0].row[C.DIBUAT_PADA])};
+}
+// Journal plan row images are split across employee events (one cell per row pair).
+// A chain detects accidental corruption, not a malicious editor who recomputes hashes.
+function nrbManifest_(plan){
+  var m=Object.assign({},plan);
+  delete m.old;delete m.candidate;delete m.register;
+  m.count=plan.old.length;m.planHash=nrV10Hash_([plan.old,plan.candidate,plan.register]);
+  return m;
+}
+function nrbTransition_(from,to){
+  var next={READY:'CANDIDATE_STAGED',CANDIDATE_STAGED:'OLD_INACTIVE',OLD_INACTIVE:'META_SYNC',META_SYNC:'CANDIDATE_ACTIVE',CANDIDATE_ACTIVE:'COMMITTED',ROLLBACK_STARTED:'ROLLED_BACK'};
+  if(next[from]===to)return true;
+  if(['READY','CANDIDATE_STAGED','OLD_INACTIVE','META_SYNC','CANDIDATE_ACTIVE','COMMITTED','ROLLBACK_STARTED','ROLLBACK_BLOCKED'].indexOf(from)<0)return false;
+  return to==='ROLLBACK_STARTED'||to==='ROLLBACK_BLOCKED';
 }
 function nrbEvent_(seq,tx,event,actor,payload,prev,reg){
   var row=[seq,tx,event,'T:'+new Date().toISOString(),actor,JSON.stringify(payload||{}),
@@ -110,29 +148,38 @@ function nrbJournal_(env){
     prev=r[13];
   });
   nrbNeed_(rows[1][2]==='PREPARED','NRB_JOURNAL_INCOMPLETE');
-  var plan=JSON.parse(rows[1][5]);
-  nrbNeed_(plan.tx===tx&&plan.version===NRR_B_VERSION_&&plan.scope==='SANDBOX_ONLY'&&plan.target===env.auth.spreadsheetId&&plan.script===env.auth.scriptId&&plan.backup===env.auth.backupSpreadsheetId,'NRB_JOURNAL_TARGET');
-  nrbNeed_(Array.isArray(plan.old)&&plan.old.length>0&&plan.old.length===plan.candidate.length&&plan.register.length===plan.old.length,'NRB_JOURNAL_PLAN');
-  nrbNeed_(rows.length>=plan.register.length+3,'NRB_JOURNAL_INCOMPLETE');
-  plan.register.forEach(function(x,i){
-    var r=rows[i+2];nrbNeed_(r[2]==='REGISTER'&&nrbEq_(r.slice(6,12),['ID:'+x.id,x.awal,x.koreksi,x.selisih,'','BELUM_DIVERIFIKASI']),'NRB_REGISTER_INTEGRITY');
-  });
-  nrbNeed_(rows[plan.register.length+2][2]==='READY','NRB_JOURNAL_INCOMPLETE');
-  var phase=rows[rows.length-1][2];
+  var manifest=JSON.parse(rows[1][5]);
+  nrbNeed_(manifest.tx===tx&&manifest.version===NRR_B_VERSION_&&manifest.scope==='SANDBOX_ONLY'&&manifest.target===env.auth.spreadsheetId&&manifest.script===env.auth.scriptId&&manifest.backup===env.auth.backupSpreadsheetId,'NRB_JOURNAL_TARGET');
+  nrbNeed_(Number.isSafeInteger(manifest.count)&&manifest.count>0&&Number.isSafeInteger(manifest.baseLength)&&Number.isSafeInteger(manifest.oldStart)&&manifest.oldStart>=2&&manifest.oldStart+manifest.count-1<=manifest.baseLength,'NRB_JOURNAL_PLAN');
+  nrbNeed_(rows.length>=manifest.count+3,'NRB_JOURNAL_INCOMPLETE');
+  var plan=Object.assign({},manifest,{old:[],candidate:[],register:[]});delete plan.count;delete plan.planHash;
+  for(var i=0;i<manifest.count;i++){
+    var r=rows[i+2],pair=JSON.parse(r[5]),x=pair.register;
+    nrbNeed_(r[2]==='REGISTER'&&Array.isArray(pair.old)&&Array.isArray(pair.candidate)&&x&&nrbEq_(r.slice(6,12),['ID:'+x.id,x.awal,x.koreksi,x.selisih,'','BELUM_DIVERIFIKASI']),'NRB_REGISTER_INTEGRITY');
+    nrbSafeRow_(nrbUnpack_(pair.old));nrbSafeRow_(nrbUnpack_(pair.candidate));
+    plan.old.push(pair.old);plan.candidate.push(pair.candidate);plan.register.push(x);
+  }
+  nrbNeed_(nrbManifest_(plan).planHash===manifest.planHash,'NRB_PLAN_FINGERPRINT');
+  nrbNeed_(rows[manifest.count+2][2]==='READY','NRB_JOURNAL_INCOMPLETE');
+  var phase='READY';
+  rows.slice(manifest.count+3).forEach(function(r){nrbNeed_(nrbTransition_(phase,r[2]),'NRB_JOURNAL_TRANSITION');phase=r[2];});
   return {sh:sh,plan:plan,phase:phase,seq:rows.length-1,prev:prev};
 }
 function nrbInitJournal_(env,plan){
   var rows=[NRR_B_HEADERS_],prev='GENESIS';
   function add(type,payload,reg){var r=nrbEvent_(rows.length,plan.tx,type,env.actor,payload,prev,reg);prev=r[13];rows.push(r);}
-  add('PREPARED',plan);plan.register.forEach(function(r){add('REGISTER',{},r);});add('READY',{backupVerified:true});
+  add('PREPARED',nrbManifest_(plan));
+  plan.register.forEach(function(r,i){add('REGISTER',{old:plan.old[i],candidate:plan.candidate[i],register:r},r);});
+  add('READY',{backupDataVerified:true,backupScriptPropertiesVerified:false});
   nrbNeed_(!env.ss.getSheetByName(NRR_B_JOURNAL_),'NRB_JOURNAL_ALREADY_EXISTS');
   var sh=env.ss.insertSheet(NRR_B_JOURNAL_);
   sh.getRange(1,1,rows.length,NRR_B_HEADERS_.length).setValues(rows);
   SpreadsheetApp.flush();
-  var j=nrbJournal_(env);nrbNeed_(j.phase==='READY'&&nrbEq_(j.plan,plan),'NRB_JOURNAL_VERIFY');return j;
+  var j=nrbJournal_(env);nrbNeed_(j.phase==='READY'&&nrbEq_(nrbManifest_(j.plan),nrbManifest_(plan)),'NRB_JOURNAL_VERIFY');return j;
 }
 function nrbAppend_(env,type,payload){
-  var j=nrbJournal_(env),row=nrbEvent_(j.seq+1,j.plan.tx,type,env.actor,payload,j.prev);
+  var j=nrbJournal_(env);nrbNeed_(nrbTransition_(j.phase,type),'NRB_JOURNAL_TRANSITION');
+  var row=nrbEvent_(j.seq+1,j.plan.tx,type,env.actor,payload,j.prev);
   j.sh.getRange(j.seq+2,1,1,NRR_B_HEADERS_.length).setValues([row]);SpreadsheetApp.flush();
   var next=nrbJournal_(env);nrbNeed_(next.prev===row[13]&&next.phase===type,'NRB_EVENT_VERIFY');return next;
 }
@@ -155,7 +202,7 @@ function nrbInspect_(env,plan){
   var current=s.config[NRR_B_META_];
   nrbNeed_(current===plan.oldMeta||current===plan.newMeta,'NRB_META_DRIFT');
   var cfg=Object.assign({},s.config);cfg[NRR_B_META_]=plan.oldMeta;
-  nrbNeed_(nrV10SnapshotHash_(Object.assign({},s,{rows:restored,config:cfg}))===plan.baseHash,'NRB_UNRELATED_DRIFT');
+  nrbNeed_(nrbSnapshotHash_(Object.assign({},s,{rows:restored,config:cfg}))===plan.baseHash,'NRB_UNRELATED_DRIFT');
   return {snap:s,count:count,oldFlags:oldFlags,newFlags:newFlags,meta:current};
 }
 function nrbFlags_(env,start,count,flag){
@@ -167,11 +214,13 @@ function nrbPost_(env,plan){
   var a=nrbInspect_(env,plan);
   nrbNeed_(a.count===plan.candidate.length&&a.oldFlags.every(function(x){return !x;})&&a.newFlags.every(function(x){return x;})&&a.meta===plan.newMeta,'NRB_POST_STATE');
   var d=nrV10Diagnostics_(a.snap.config),baseline=nrV10Baseline_(a.snap.config),batch=nrV10Active_(a.snap.rows,NR_V10_PERIOD_);
-  nrbNeed_(d.metadata.valid&&batch.batchId===plan.tx&&batch.status===TUNJANGAN_STATUS.DRAFT&&!batch.financialRecorded&&nrV10RowHash_(batch.items)===plan.correctedRowsHash,'NRB_POST_BATCH');
+  nrbNeed_(d.metadata.valid&&batch.batchId===plan.tx&&batch.status===NRR_B_QUARANTINE_&&!batch.financialRecorded&&nrV10RowHash_(batch.items)===plan.correctedRowsHash,'NRB_POST_BATCH');
   var projection=nrV10Project_({employees:a.snap.employees,reports:a.snap.reports,reportCounts:nrV10ReportCounts_(a.snap.reports),master:bangunMasterTarifV03_(a.snap.master,env.ss.getId())},d.window,nrV10Context_(a.snap.config,NR_V10_PERIOD_,d.window),plan.asOf);
   nrbNeed_(projection.afterSnapshot===0&&nrV10Compare_(batch.items,projection.items).match&&nrV10IdHash_(projection.evidence)===baseline.correctedIdHash&&nrV10RowHash_(projection.items)===baseline.correctedRowsHash,'NRB_POST_RECONSTRUCTION');
-  nrbNeed_(nrV10SnapshotHash_(a.snap)===nrV10SnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_POST_DRIFT');
-  return {valid:true,total:batch.items.length};
+  nrbNeed_(nrbSnapshotHash_(a.snap)===nrbSnapshotHash_(nrV10Snapshot_(env.ss)),'NRB_POST_DRIFT');
+  var totals=nrV10Totals_(batch.items);
+  nrbNeed_(nrV10Equal_(totals.pegawai,baseline.pegawai)&&nrV10Equal_(totals.laporan,baseline.laporanKoreksi)&&nrV10Equal_(totals.poin,baseline.poinKoreksi)&&nrV10Equal_(totals.nominal,baseline.nominalKoreksi),'NRB_POST_METRICS');
+  return {valid:true,total:batch.items.length,metrics:totals,statusBatch:NRR_B_QUARANTINE_};
 }
 function nrbRollbackInternal_(env){
   var j=nrbJournal_(env),plan=j.plan;
@@ -196,23 +245,26 @@ function nrbExecute_(env){
   var pre=nrbPreflight_(env);
   nrbNeed_(env.p.getProperty(NRR_B_CONFIRM_)===pre.confirm,'NRB_EXECUTE_CONFIRMATION_REQUIRED');
   var plan=nrbPlan_(env,pre,buatBatchIdTunjangan_(NR_V10_PERIOD_),new Date());
-  nrbNeed_(nrV10SnapshotHash_(nrV10Snapshot_(env.ss))===plan.baseHash,'NRB_SNAPSHOT_DRIFT');
+  nrbNeed_(nrbSnapshotHash_(nrV10Snapshot_(env.ss))===plan.baseHash,'NRB_SNAPSHOT_DRIFT');
   // Durable journal plus verified independent core backup before touching rekap/meta.
-  nrbInitJournal_(env,plan);
+  nrbBudget_(env);nrbInitJournal_(env,plan);
   try{
     var a=nrbInspect_(env,plan);nrbNeed_(!a.count&&a.oldFlags.every(Boolean)&&a.meta===plan.oldMeta,'NRB_PRE_WRITE_STATE');
-    nrbSheet_(env).getRange(plan.baseLength+1,1,plan.candidate.length,34).setValues(plan.candidate.map(nrbUnpack_));
+    var range=nrbSheet_(env).getRange(plan.baseLength+1,1,plan.candidate.length,34);
+    var candidate=plan.candidate.map(nrbUnpack_);
+    range.setNumberFormats(candidate.map(function(r){return r.map(function(v){return typeof v==='string'?'@':v instanceof Date?'yyyy-mm-dd hh:mm:ss':'General';});}));
+    range.setValues(candidate);
     SpreadsheetApp.flush();
     a=nrbInspect_(env,plan);nrbNeed_(a.count===plan.candidate.length&&a.newFlags.every(function(x){return !x;})&&a.oldFlags.every(Boolean),'NRB_STAGE_VERIFY');
-    nrbAppend_(env,'CANDIDATE_STAGED',{});
+    nrbAppend_(env,'CANDIDATE_STAGED',{});nrbFault_(env,'AFTER_STAGE');
     nrbFlags_(env,plan.oldStart,plan.old.length,false);
     a=nrbInspect_(env,plan);nrbNeed_(a.oldFlags.every(function(x){return !x;})&&a.newFlags.every(function(x){return !x;}),'NRB_OLD_DEACTIVATION');
-    nrbAppend_(env,'OLD_INACTIVE',{});
-    nrbMeta_(env,plan.newMeta);nrbAppend_(env,'META_SYNC',{});
+    nrbAppend_(env,'OLD_INACTIVE',{});nrbFault_(env,'AFTER_OLD_INACTIVE');
+    nrbMeta_(env,plan.newMeta);nrbAppend_(env,'META_SYNC',{});nrbFault_(env,'AFTER_META');
     a=nrbInspect_(env,plan);nrbNeed_(a.meta===plan.newMeta&&a.oldFlags.every(function(x){return !x;})&&a.newFlags.every(function(x){return !x;}),'NRB_PRE_ACTIVATION');
     nrbFlags_(env,plan.baseLength+1,plan.candidate.length,true);
-    nrbAppend_(env,'CANDIDATE_ACTIVE',{});
-    nrbPost_(env,plan);
+    nrbAppend_(env,'CANDIDATE_ACTIVE',{});nrbFault_(env,'AFTER_ACTIVATION');
+    nrbPost_(env,plan);nrbBudget_(env);
     nrbAppend_(env,'COMMITTED',{postValidation:true,pembayaranDicatat:false});
     return {status:'COMMITTED',valid:true,tx:plan.tx,dataSandboxDiubah:true,pembayaranDicatat:false,produksiDiizinkan:false};
   }catch(e){
@@ -234,7 +286,7 @@ function nrbRun_(kind){
     acquired=lock.tryLock(10000);nrbNeed_(acquired,'NRB_LOCK_BUSY');
     var env=nrbEnv_(actor);
     if(kind==='PREFLIGHT'){
-      var pre=nrbPreflight_(env);result={valid:true,status:'PREFLIGHT_OK',confirmation:pre.confirm,metrics:pre.preview.metrics,dataSandboxDiubah:false,produksiDiizinkan:false};
+      var pre=nrbPreflight_(env);result={valid:true,status:'PREFLIGHT_OK',confirmation:pre.confirm,faultStage:env.fault,metrics:pre.preview.metrics,dataSandboxDiubah:false,produksiDiizinkan:false};
     }else if(kind==='EXECUTE'){result=nrbExecute_(env);}
     else{
       var j=nrbJournal_(env),p=j.plan;
@@ -244,12 +296,16 @@ function nrbRun_(kind){
       }else if(kind==='POST'){
         nrbNeed_(j.phase==='COMMITTED','NRB_NOT_COMMITTED');result=nrbPost_(env,p);result.status='POST_VALIDATION_OK';result.dataSandboxDiubah=false;
       }else{
-        var a=nrbInspect_(env,p);result={valid:true,status:j.phase,tx:p.tx,oldActive:a.oldFlags.filter(Boolean).length,newActive:a.newFlags.filter(Boolean).length,newRows:a.count,metaCorrected:a.meta===p.newMeta,rollbackConfirmation:'NRR_SANDBOX_ROLLBACK:'+p.tx,dataSandboxDiubah:false};
+        var a=nrbInspect_(env,p),committed=j.phase==='COMMITTED',rolled=j.phase==='ROLLED_BACK';
+        var stateOk=committed?(a.count===p.candidate.length&&a.oldFlags.every(function(x){return !x;})&&a.newFlags.every(Boolean)&&a.meta===p.newMeta):
+          rolled?(a.oldFlags.every(Boolean)&&a.newFlags.every(function(x){return !x;})&&a.meta===p.oldMeta):true;
+        nrbNeed_(stateOk,'NRB_TERMINAL_STATE_DRIFT');
+        result={valid:true,status:j.phase,transactionComplete:committed||rolled,needsRollback:!committed&&!rolled,tx:p.tx,oldActive:a.oldFlags.filter(Boolean).length,newActive:a.newFlags.filter(Boolean).length,newRows:a.count,metaCorrected:a.meta===p.newMeta,rollbackConfirmation:'NRR_SANDBOX_ROLLBACK:'+p.tx,dataSandboxDiubah:false};
       }
     }
   }catch(e){result={valid:false,status:'STOP',kode:e.nrCode||'NRB_RUNTIME_CHECK_JOURNAL',dataSandboxDiubah:kind==='EXECUTE'||kind==='ROLLBACK'?null:false};}
   finally{if(acquired)lock.releaseLock();}
-  result.produksiDiizinkan=false;result.pembayaranDicatat=false;Logger.log(JSON.stringify(result));return result;
+  result.version=NRR_B_VERSION_;result.produksiDiizinkan=false;result.pembayaranDicatat=false;Logger.log(JSON.stringify(result));return result;
 }
 function preflightEksekusiPemulihanNovember2026(){return nrbRun_('PREFLIGHT');}
 function eksekusiPemulihanNovember2026Sandbox(){return nrbRun_('EXECUTE');}
@@ -266,6 +322,10 @@ function nrbSelfTest_(){
   check('register no assumed actual',row[10]===''&&row[11]==='BELUM_DIVERIFIKASI');
   check('hash chain',row[13]==='H:'+nrV10Hash_(row.slice(0,13)));
   row[8]=61;check('tamper detected',row[13]!=='H:'+nrV10Hash_(row.slice(0,13)));
+  check('no skipped journal phases',!nrbTransition_('READY','COMMITTED')&&nrbTransition_('READY','CANDIDATE_STAGED'));
+  check('rollback terminal',nrbTransition_('COMMITTED','ROLLBACK_STARTED')&&nrbTransition_('ROLLBACK_STARTED','ROLLED_BACK')&&!nrbTransition_('ROLLED_BACK','COMMITTED'));
+  check('rounded money register',nrbRound_(0.1+0.2)===0.3&&nrbRound_(-0.00000001)===0);
+  check('quarantine status distinct',NRR_B_QUARANTINE_!=='Draft'&&NRR_B_QUARANTINE_!=='Dikembalikan Lurah');
   return {version:NRR_B_VERSION_,lulus:a.filter(function(x){return x.lulus;}).length,gagal:a.filter(function(x){return !x.lulus;}).length,checks:a,dataSandboxDiubah:false};
 }
 function ujiEksekusiPemulihanNovember2026Sandbox(){
