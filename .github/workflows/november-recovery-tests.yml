@@ -1,0 +1,24 @@
+name: November recovery read-only tests
+on:
+  pull_request:
+    paths:
+      - 'NovemberRecoveryReconciliationV10.gs'
+      - 'tests/NovemberRecoveryReconciliationV10.test.js'
+      - 'FunctionRegistry.gs'
+      - 'GuardKontrakPraDeploy3B1B3.gs'
+      - '.github/workflows/november-recovery-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/NovemberRecoveryReconciliationV10.test.js
