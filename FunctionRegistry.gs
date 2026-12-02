@@ -183,6 +183,12 @@ var PORTAL_FUNCTION_REGISTRY_3B1B1_ = {
     ],
 
     governanceToolsExcludedFromBaseline: [
+      "preflightEksekusiPemulihanNovember2026",
+      "eksekusiPemulihanNovember2026Sandbox",
+      "statusPemulihanNovember2026Sandbox",
+      "validasiHasilPemulihanNovember2026Sandbox",
+      "rollbackPemulihanNovember2026Sandbox",
+      "ujiEksekusiPemulihanNovember2026Sandbox",
       "previewPemulihanNovember2026",
       "validasiPemulihanNovember2026",
       "auditOverlapOktoberNovember2026",

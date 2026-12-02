@@ -19,6 +19,12 @@ var PORTAL_PREDEPLOY_BASELINE_CHECKSUM_3B1B3 = "24414c4797d36b0a4d0eba30b3412607
 // Tool governance Batch 3 sengaja tidak menjadi bagian snapshot 173 Batch 2g.
 // Nama-nama ini boleh tercatat di registry tanpa dianggap ekspansi kontrak bisnis.
 var PORTAL_PREDEPLOY_SELF_NAMES_3B1B3_ = [
+      "preflightEksekusiPemulihanNovember2026",
+      "eksekusiPemulihanNovember2026Sandbox",
+      "statusPemulihanNovember2026Sandbox",
+      "validasiHasilPemulihanNovember2026Sandbox",
+      "rollbackPemulihanNovember2026Sandbox",
+      "ujiEksekusiPemulihanNovember2026Sandbox",
   // NRR Batch A: tooling maintainer read-only, outside business binding baseline.
   "previewPemulihanNovember2026",
   "validasiPemulihanNovember2026",
