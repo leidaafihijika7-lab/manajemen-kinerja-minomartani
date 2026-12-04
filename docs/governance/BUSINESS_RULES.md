@@ -21,7 +21,8 @@ Dokumen ini adalah katalog invariant dan sumber verifikasi; bukan peraturan baru
 2. Characterization test untuk perilaku sah; uji negatif juga. Jika perilaku lama merupakan bug, pemilik harus menyetujui expected behavior yang benar.
 3. Perubahan helper pun dapat mengubah hasil bisnis walau hash 206 fungsi tetap; uji output dan side effects. Bandingkan per-ID sintetis, status, eligibility, poin, nominal, bukan total saja.
 4. Jika perubahan kontrak diperlukan, buat usulan terpisah: alasan, impact, persetujuan, rencana migrasi/compatibility, version bump, planned-change guard, pembekuan baseline independen dan pengujian. REVIEW_REQUIRED tidak sama dengan ALLOW; jangan menurunkan guard.
-5. Validasi data aktual hanya oleh maintainer di lingkungan yang diotorisasi; jangan masukkan data, ID, bukti, baseline privat, atau nominal individual ke GitHub. Jangan mengubah pencairan lama untuk mencapai hasil test.
+5. Untuk baseline penerus, simpan bukti baseline lama, diff kontrak yang disetujui, hasil planned-change guard, review independen, manifest dan test kandidat. Bekukan nilai expected dari proses independen yang disetujui, bukan mengambil output runtime supaya lulus. Verifikasi ulang seluruh gate pada baseline penerus sebelum persetujuan release; histori 206 kontrak tidak ditimpa diam-diam.
+6. Validasi data aktual hanya oleh maintainer di lingkungan yang diotorisasi; jangan masukkan data, ID, bukti, baseline privat, atau nominal individual ke GitHub. Jangan mengubah pencairan lama untuk mencapai hasil test.
 
 ## Acceptance yang tidak boleh dinegosiasikan
 

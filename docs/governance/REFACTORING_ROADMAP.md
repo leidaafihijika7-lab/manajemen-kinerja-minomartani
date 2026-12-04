@@ -5,7 +5,7 @@ Rencana usulan, bukan janji durasi atau otorisasi produksi. Prioritas berbasis r
 | Fase | Pekerjaan | Exit gate |
 | --- | --- | --- |
 | 0 — Stabilization (paralel, prioritas operasional) | Batch B RC2 sandbox-only, verifikasi keamanan perangkat, kontrol Batch C terpisah | PR #8 tidak di-merge sebelum runtime dan persetujuan; tidak ada recovery/pembayaran produksi |
-| 1 — Governance | Review framework, source hierarchy, data handling, branch/PR, approval | Pemilik menerima pedoman; keterbatasan teknis tercatat, kebijakan repo diputuskan terpisah |
+| 1 — Governance | Review framework, source hierarchy, data handling, branch/PR, approval, preflight agent | Review independen SHA final dan persetujuan pemilik; keterbatasan teknis tercatat, kebijakan repo diputuskan terpisah |
 | 2 — Assessment | Call graph, aktif vs legacy, inventory test, security/data/latency triage, validasi temuan Gemini | Register berbukti dan prioritas disetujui; mapping per work package |
 | 3 — Safety net | Characterization dan regression untuk endpoint/policy kritis, fixture sintetis, CI path/check | Evidence sebelum/ sesudah, failure paths, persetujuan test strategy |
 | 4 — Incremental remediation | Patch kritis dulu, kemudian helper backend kecil; frontend terpisah, performance terukur | Satu PR/satu tujuan; contract parity atau paket perubahan khusus; no unapproved effects |
@@ -20,7 +20,7 @@ Usulan window: minggu 1–2 governance/triase/stabilisasi; minggu 2–4 safety n
 - P0/P1 bisnis/security: audit read-only, characterization, review independen, sandbox runtime bila menyentuh GAS/behavior, persetujuan pemilik terpisah untuk merge dan deployment.
 - P2/P3: uji proporsional dan review; jangan menurunkan kategori hanya untuk melewati gate.
 - Pecah pekerjaan besar berdasarkan domain dan dependensi; jangan membagi satu transaksi lintas PR tanpa desain migrasi aman. Jangan menyatukan refactor kosmetik dengan fix finansial.
-- Setelah merge yang diotorisasi, perangkat kantor/rumah mengambil commit terbaru melalui Git; jangan menulis langsung di main, jangan menganggap pengaturan IDE tersinkronisasi.
+- Setelah merge yang diotorisasi, setiap checkout yang diotorisasi mengambil commit terbaru melalui Git; jangan menulis langsung di main, jangan menganggap pengaturan IDE tersinkronisasi. Revalidasi baseline penerus, status PR aktif dan instruksi tiap sesi.
 
 ## Kapasitas AI
 

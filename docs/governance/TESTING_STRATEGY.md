@@ -16,7 +16,7 @@ node --test tests/NovemberRecoveryReconciliationV10.test.js
 
 | Domain | Kasus minimum | Lapisan |
 | --- | --- | --- |
-| Kontrak | Nama/arity/hash/checksum 206, registry, explicit allowlist, frontend build, tidak ada unexpected public name | Static + GAS runtime guard |
+| Kontrak | Nama/arity/hash/checksum baseline disetujui (206 pada kandidat audit), registry, explicit allowlist, audit global callable/definisi/reassignment, frontend build dan manifest source | Static + GAS runtime guard + browser |
 | Auth | Tanpa sesi, kedaluwarsa, role salah, ID lintas pegawai, maintainer-only, error tanpa detail privat | Unit + GAS integration + UI |
 | Periode/review | Batas waktu inklusif sesuai kebijakan, WIB/timezone, month/year rollover, parsing invalid, Pasal 33 M+1, revisi, lock, historical state | Characterization + integration |
 | Tunjangan | Kategori, PHL/pending, poin nol, tarif unknown/conflict, plafon, rounding sesuai aturan, per-pegawai/batch parity, duplicate ID, bukti cair | Unit + integration + sandbox |
@@ -30,6 +30,14 @@ Test harus membuktikan expected business behavior dan negative paths, bukan seka
 ## Gate Apps Script yang sudah dikenal
 
 Pada kandidat sandbox yang disetujui, maintainer meninjau fungsi dan menjalankan sesuai README November: ujiNovemberRecoveryV10(), validasiRegistryFungsi3B1B1(), validasiBindingAktif3B1B2(), validasiGuardKontrakPraDeploy3B1B3(). Guard harus ALLOW, valid, 206 binding tersedia, checksum expected/active sesuai, no blocker; frontend attestation valid. Perubahan kontrak terencana REVIEW_REQUIRED harus ditangani terpisah dan tidak boleh deploy. Persetujuan manusia tetap wajib. Jangan mengeksekusi fungsi hanya karena disebut di dokumen.
+
+### Pemeriksaan independen di luar guard
+
+- Guard hanya memeriksa binding baseline dan nama dalam registry. Inventaris global Apps Script (termasuk declaration, assignment dan ekspor yang dapat dipanggil) secara statis, bandingkan dengan registry/allowlist; audit otorisasi caller/callee. Nama privat bukan otorisasi.
+- Hash fungsi memakai sumber yang dinormalisasi whitespace dan arity JavaScript; persamaan hash tidak membuktikan source mentah maupun semantik, termasuk perubahan helper atau string. Review diff, manifest SHA-256 artefak source aktual dan behavior/side-effect regression secara terpisah.
+- Frontend attestation saat ini memvalidasi konstanta dan metadata audit statis. Verifikasi ulang manifest dari artefak HTML/JS/CSS yang tepat, compile/static checks, browser smoke dan kesesuaian build yang dilayani di sandbox. Jangan hanya mengubah metadata/fingerprint agar lulus.
+- Untuk kandidat release, inventaris allowlist file runtime/manifest dan file yang benar-benar dipaketkan; kecualikan AGENTS, docs, reports, tests, archive, fixture dan konfigurasi lokal yang tidak dimaksudkan untuk deployment. Verifikasi target manifest, scope, versi serta digest di kanal yang diotorisasi. Tidak ada perubahan tooling deployment dalam paket governance ini.
+- Jika pemilik menyetujui baseline penerus sesuai [business rules](BUSINESS_RULES.md), gunakan jumlah/hash yang dibekukan untuk kandidat penerus pada seluruh gate; default tetap 206 untuk baseline saat ini. Hasil REVIEW_REQUIRED atau BLOCK belum layak release.
 
 Untuk Batch A ikuti diagnostik, preview, audit dan validasi pada salinan terisolasi, dengan baseline privat independen dan siapEksekusi=false. Untuk Batch B, ikuti PR #8 dan dokumentasi kandidat itu (bukan file main); sandbox disposable, backup terpisah terverifikasi, tanpa deployment/editor/trigger lain, preflight, fault drills dan rollback, private evidence. Risiko hard timeout/ambiguous state tidak dapat dihilangkan oleh test; blokir operasi dan lakukan manual review. Tidak ada production recovery dalam framework.
 

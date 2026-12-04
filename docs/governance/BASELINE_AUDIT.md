@@ -19,6 +19,8 @@ Git tree: 10ce4d0e091fe17a289db581f4a289dece7558e3. Inventaris tree tidak trunca
 
 Pemeriksaan: 156 entri JSON awal ditambah 50 nama literal pada rangkaian patch binding; 206 nama unik, tidak ada nama ganda pada inventaris literal tersebut. Konstanta checksum binding dan guard identik. Ini bukan eksekusi fungsi atau perhitungan ulang hash dari fungsi runtime. Nama, arity dan source hash aktual harus diverifikasi melalui guard pada kandidat yang benar; frontend attestation juga harus cocok. Jangan mengganti angka expected dengan hasil runtime.
 
+Pemeriksaan silang statis (review lanjutan): 237 nama literal unik di registry; 206 nama baseline dan 31 nama tambahan pada allowlist guard. Seluruh nama baseline ada di registry; tidak ditemukan nama registry di luar kedua himpunan maupun nama allowlist yang tidak terdaftar. Metadata mencatat 15 target dengan lebih dari satu occurrence; ini bukan 15 bug terkonfirmasi. Himpunan literal tidak membuktikan seluruh definisi runtime atau urutan binding aktual. Guard tidak menginventaris seluruh global callable di luar registry. Normalisasi hash sumber merapatkan whitespace; persamaan hash tersebut bukan persamaan byte source mentah atau bukti kesetaraan perilaku. Attestation frontend yang ada membandingkan metadata statis; bukan hash ulang isi HTML yang benar-benar disajikan. Lihat [testing strategy](TESTING_STRATEGY.md) untuk pemeriksaan tambahan.
+
 Tidak ada akses ke deployment, Google Sheets, Script Properties, data pegawai atau konfigurasi aktif. Versi kode kandidat di Git tidak menyatakan versi yang sudah dideploy.
 
 ## Audit dokumentasi
@@ -46,5 +48,7 @@ Repository teridentifikasi **public** melalui metadata GitHub. Sebagian dokument
 - Metadata branch main protected=false dan endpoint rulesets mengembalikan daftar kosong pada audit. Tidak mengklaim semua kebijakan organisasi telah diperiksa; usulkan perlindungan branch/review/checks secara terpisah. Jangan mengubah setting tanpa persetujuan.
 
 ## Batas audit / tindak lanjut
+
+Tree baseline tidak memuat appsscript.json atau .claspignore yang terlacak. Ini bukan bukti manifest/aturan packaging runtime tidak ada. Inventaris artefak release aktual dan pengecualian file docs, test, archive serta data lokal harus diverifikasi maintainer sebelum release; jangan membuat atau mengubah konfigurasi deployment pada paket docs-only.
 
 Source registry/binding/guard, schema, frontend guard, cuplikan backend/frontend dan dokumen terkait diperiksa; bukan pembacaan setiap fungsi, semua file historis atau analisis AST/call graph lengkap. Tidak ada test yang dijalankan ulang dalam audit ini, akses lokal atau runtime. Tidak ada temuan dari Gemini yang dianggap terverifikasi tanpa bukti source pada SHA tertentu. Catat pekerjaan lanjutan di [Technical debt register](TECHNICAL_DEBT_REGISTER.md). Revalidasi setiap klaim sebelum remediation.
