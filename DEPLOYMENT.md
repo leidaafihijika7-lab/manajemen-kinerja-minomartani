@@ -1,3 +1,5 @@
+> **Dokumen historis WRE RC2.** Angka 189 binding dan checksum di bawah hanya berlaku pada rilis yang dicatat. Kandidat Git pada audit 4 Desember 2026 memiliki baseline expected 206 binding; lihat [Baseline Audit](docs/governance/BASELINE_AUDIT.md). Status deployment aktual belum diperiksa. Ikuti [Definition of Done](docs/governance/DEFINITION_OF_DONE.md) dan persetujuan terpisah sebelum tindakan runtime/produksi.
+
 # Deployment — Workflow Reminder & Escalation Engine v1.0 RC2
 
 ## Release
