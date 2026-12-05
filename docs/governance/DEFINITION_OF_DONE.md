@@ -1,38 +1,39 @@
-# Definition of Done & Approval Gates — v1.0
+# Definition of Done & Approval Gates — v1.0 RC2
 
-Satu pekerjaan selesai hanya jika kriteria yang relevan terbukti, bukan karena agent menyatakan selesai, kuota masih tersedia, atau PR sudah dibuka. Pemilik dapat menolak, menunda atau mengembalikan perubahan. Persetujuan merge tidak mencakup deployment.
+Setiap gate dievaluasi pada SHA yang dipin. Proposal kebijakan bukan kontrol aktif. Missing/skip/unknown bukan PASS; N/A harus memiliki alasan yang diverifikasi reviewer/pemilik. Persetujuan tidak berpindah ke SHA/target lain. Lihat [authorization](CHANGE_AUTHORIZATION_POLICY.md), [trusted baseline](TRUSTED_BASELINE_POLICY.md), [review](INDEPENDENT_REVIEW_POLICY.md) dan [testing](TESTING_STRATEGY.md).
 
 ## Gate A — Draft PR (semua pekerjaan)
 
-- [ ] Scope/ID debt, baseline SHA, branch terpisah, owner/reviewer, risk tier dan non-goals dicatat; pemuatan pedoman dan izin agent dikonfirmasi saat preflight.
-- [ ] Diff terbatas pada file yang diotorisasi; tidak ada data privat, credential, log raw, artefak produksi atau perubahan pengguna yang hilang.
-- [ ] Bukti audit/acceptance criteria dan rollback tersedia; perintah/test yang dijalankan, hasil, kegagalan, skip dan gap dilaporkan dengan benar.
-- [ ] Jika docs-only: hanya path dokumentasi, tidak ada perubahan runtime/CI/schema; cek konsistensi link/baseline; nyatakan test runtime tidak dijalankan.
-- [ ] Jika code: characterization dan regression yang relevan; perubahan public/guard/APP_VERSION/frontend attestation atau schema memerlukan prosedur khusus dan persetujuan.
-- [ ] Konflik workstream/PR #8 diperiksa; tidak ada deployment atau merge.
+- [ ] Scope/TD, branch/base/head, trusted governance record atau bootstrap docs-only, effective permissions, owner/reviewer, severity/impact/likelihood, non-goals, provenance dan workstream overlap dicatat.
+- [ ] Diff sesuai izin, tidak ada data/kredensial privat atau perubahan user hilang; evidence aman, acceptance criteria, rollback dan blockers tercatat.
+- [ ] Docs-only: path dokumentasi, link, baseline dan consistency/privacy; tidak ada perubahan source, workflow, schema, runtime; test/runtime tidak dijalankan dengan alasan.
+- [ ] Code/config: source test direview dan diotorisasi sebelum eksekusi; characterization/negative/regression, contract/registry/allowlist/manifest delta, migration dan rollback plan sesuai matriks di bawah.
+- [ ] Tidak ada merge, runtime tanpa izin atau deployment.
 
-## Gate B — Pre-merge review (belum merge)
+## Gate B — Pre-merge review
 
-Review dapat dilakukan ketika PR masih Draft. Bukti review independen harus mengacu ke SHA final setelah koreksi; perubahan berikutnya yang relevan memerlukan review ulang. Tidak ada self-approval. Untuk framework governance, review independen tetap wajib karena kebijakan ini mengatur perubahan berisiko tinggi.
+- [ ] Independent review SHA final sesuai policy; semua F-ID/TD terkait ditindaklanjuti dan blocker wajib diselesaikan. Untuk governance dan P0/P1 auth/security/finansial/recovery/integritas data, wajib reviewer manusia kompeten independen. Tidak ada self-approval.
+- [ ] Workstream dan otorisasi divalidasi ulang; setiap material change setelah review memerlukan review ulang.
+- [ ] Untuk governance adoption: bootstrap/record owner dan protection efektif, policy vs record cocok, keputusan privacy dan residual risk terdokumentasi privat. Jika hanya merge docs sebagai proposal sebelum adopsi, label proposal tetap berlaku dan perlu keputusan khusus; bukan penerimaan framework mengikat.
+- [ ] Seluruh pemeriksaan wajib sesuai matriks lulus; untuk CI docs-only yang tidak memicu workflow, catat N/A/not run, bukan lulus.
+- [ ] Owner menyetujui ready dan merge secara eksplisit, masing-masing pada SHA final dan scope yang sah. Merge tidak berarti release.
 
-- [ ] Diff review independen untuk P0/P1, dengan evidence file/simbol/SHA dan skenario risiko. Reviewer berbeda dari penulis; jangan mengklaim independensi dari satu sesi orchestrator saja.
-- [ ] Automated tests/checks yang relevan lulus; missing/skip tidak dilabeli lulus. Docs-only yang tidak memicu workflow diberi catatan N/A.
-- [ ] Semua blocker ditangani atau scope ditunda dengan persetujuan; tidak ada critical defect yang belum ditangani dalam scope yang akan diterima.
-- [ ] Bila relevan, sandbox runtime acceptance, guard ALLOW, kontrak expected/active sesuai baseline disetujui (206 pada kandidat audit), inventaris callable/global independen, manifest artefak, frontend/browser, schema/role/business parity, dan rollback drill terdokumentasi. Baseline penerus mengikuti prosedur perubahan kontrak; tidak boleh mengganti expected agar test lulus.
-- [ ] Owner menilai hasil, menyetujui perubahan status PR/ready/merge secara eksplisit. Agent tidak boleh menyetujui atas nama owner.
+| Scope | Gate B minimum tambahan |
+| --- | --- |
+| Docs-only | Tidak perlu test GAS/Node/browser atau runtime artifact baru bila seluruh perubahan terbukti dokumen saja. Review isi, link, baseline, keamanan dan approval wajib. |
+| Code/config tanpa perubahan artefak runtime (misalnya synthetic test/CI) | Review source test/dependency/permissions, jalankan test yang diotorisasi, bukti isolation dan expected failure paths. Runtime N/A hanya jika artefak/behavior produksi tidak berubah dan reviewer/pemilik mengonfirmasi. |
+| Code/config yang dapat mengubah artefak runtime, callable surface, perilaku GAS, UI atau akses | Characterization/regression dan negative tests, sandbox runtime acceptance oleh manusia, exact guard fields, inventaris callable/registry/allowlist independen, raw artifact manifest/digest dan frontend smoke/browser, manifest/OAuth/access, role/schema/business parity, rollback drill. Tidak boleh skip karena hash tetap atau hanya helper berubah. |
+| Perubahan kontrak/registry/allowlist/guard/attestation/manifest | Semua gate runtime di atas + persetujuan perubahan khusus, planned-change evidence, record baseline penerus dan test ulang independen. |
+| Recovery/finansial/auth/security | Gate runtime + human reviewer independen kompeten, concurrency/idempotency/authorization negative paths, fault/ambiguity dan rollback sesuai scope. Persetujuan administratif/duplicate-payment terpisah untuk tindakan finansial. |
 
-## Gate C — Release / deployment (terpisah)
+## Gate C — Deployment/rollback produksi (terpisah, semua kandidat release runtime)
 
-- [ ] Kandidat release, commit, manifest dan allowlist artefak yang benar-benar dipaketkan, target runtime dan backup diverifikasi secara independen oleh maintainer berwenang; docs/tests/archive dan data lokal yang tidak diperuntukkan runtime dikecualikan.
-- [ ] Guard ALLOW dan hasil runtime/smoke/rollback valid; REVIEW_REQUIRED/BLOCK atau ambiguity berarti stop; versi, checksum dan attestation sesuai kandidat yang diotorisasi.
-- [ ] Change window, prosedur rollback, monitoring, pemilik dan risiko operasional disetujui; tidak ada kredensial produksi pada agent.
-- [ ] Persetujuan deployment eksplisit dari pemilik; deployment manual oleh maintainer, bukan agent/CI.
-- [ ] Jika berdampak pada tunjangan/recovery, persetujuan administratif, rekonsiliasi, bukti dan kontrol duplicate-payment wajib tersendiri. Tidak ada payment action dalam framework ini.
+- [ ] Maintainer manusia memverifikasi record baseline yang disahkan, SHA artefak, allowlist file runtime/packaging, raw SHA-256 digest, manifest/OAuth/web app access, versi dan target; docs/tests/archive dan data lokal yang bukan runtime dikecualikan.
+- [ ] Hasil guard lengkap: keputusan === "ALLOW" && bolehDeploy === true && valid === true; sukses saja tidak cukup, missing fields atau REVIEW_REQUIRED/BLOCK berarti stop. Expected/active cocok dengan record independen. Inventaris callable/global dan allowlist, frontend manifest/digest aktual, validasiProductionSmokeFrontendV10 dan browser smoke yang diotorisasi lulus pada kandidat sandbox. Jangan menjalankan hanya berdasarkan nama fungsi; maintainer review source/side effects.
+- [ ] Runtime/role/schema/business parity, backup terverifikasi, rollback drill, change window, monitoring dan owner risiko ditetapkan. Tidak ada kredensial atau tindakan produksi oleh agent.
+- [ ] Approval deployment/rollback terpisah dan spesifik artefak/target oleh pemilik; pelaksana maintainer manusia. Recovery/tunjangan memerlukan persetujuan administratif, rekonsiliasi, evidence dan kontrol pembayaran ganda tersendiri.
+- [ ] Pascatindakan: verifikasi health, hasil dan kondisi rollback; jika ambiguity/fail, stop dan eskalasi melalui prosedur yang diotorisasi.
 
-## Format handoff / PR
+## Handoff dan closure
 
-Judul: [TD-ID] tujuan singkat. Isi: baseline SHA; branch/head; scope/non-goals; risiko dan invariant; ringkasan diff; test (command, fixture, results, link); runtime status; keamanan/privacy; rollback; dependency/PR terkait; reviewer; blockers; keputusan yang diminta. Sertakan bukti aman saja. Untuk docs-only rollback adalah revert commit dokumentasi setelah approval, tanpa data/deploy.
-
-## Closure
-
-Setelah persetujuan dan tahap yang relevan selesai, update register dengan SHA, PR, evidence, risiko residual dan owner pemeliharaan. Untuk governance docs-only, Gate C tidak berlaku; tidak boleh menyatakan portal sudah production-ready. Semua kriteria yang belum berlaku ditandai N/A dengan alasan, bukan dicentang sebagai pass.
+PR/handoff: ID, base/head, scope/non-goals, risk/invariant, diff, provenance, test (command/fixture/pass/fail/skip), runtime status, privacy, rollback, dependencies, reviewer, blocker dan keputusan yang diminta. Bukti sensitif privat. Docs-only rollback adalah revert dokumentasi setelah approval, tanpa data/deploy. Setelah gate sesuai scope lulus dan disetujui, update register dengan SHA, PR, evidence, owner dan risiko residual. Untuk RC2 docs-only Gate C N/A, tidak menyatakan portal production-ready. Emergency mengikuti [prosedur khusus](EMERGENCY_CHANGE_PROCEDURE.md), bukan bypass gate wajib.
